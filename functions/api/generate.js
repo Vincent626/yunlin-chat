@@ -88,15 +88,7 @@ async function callGroq({ apiKey, model, userPrompt, imageBase64, imageMimeType 
     .replace(/```\s*$/i, '')
     .trim();
 
-  const parsed = JSON.parse(cleaned);
-  if (typeof parsed.fullPost === 'string') {
-    parsed.fullPost = parsed.fullPost
-      .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
-      .replace(/[^\S\r\n]{2,}/g, ' ')
-      .trim();
-  }
-
-  return { result: parsed, model: `Groq · ${selectedModel}` };
+  return { result: JSON.parse(cleaned), model: `Groq · ${selectedModel}` };
 }
 
 async function callGemini({ apiKey, model, userPrompt, imageBase64, imageMimeType }) {
@@ -192,6 +184,13 @@ export async function onRequestPost(context) {
           imageBase64,
           imageMimeType,
         });
+
+    if (typeof output?.result?.fullPost === 'string') {
+      output.result.fullPost = output.result.fullPost
+        .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
+        .replace(/[^\S\r\n]{2,}/g, ' ')
+        .trim();
+    }
 
     return jsonResponse(output);
   } catch (err) {
