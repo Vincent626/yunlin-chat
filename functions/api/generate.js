@@ -22,15 +22,20 @@ const AGENT_SKILL_INSTRUCTION = `你是一位專精於台灣地方選舉與社�
   - 談工程進度：附上現況照。
 - 標註提示：附上地點、拍攝日期和資料來源，也方便熟悉現場的人留言補充。
 
+【篇幅與排版限制（重要）】
+- 完整社群貼文（fullPost）總長度請嚴格控制在 **5～8 行（排）字內**，簡潔有力、好讀不囉嗦，不要寫成長篇大論，保持像原始範例那樣精煉好滑的閱讀節奏。
+- 完整社群貼文（fullPost）**嚴禁使用任何 Emoji 或表情符號**（例如 📍、📸、👇、💡 等一律不可出現），請用純文字與換行呈現。
+- 生活經驗論述（story）也請精簡在 **3～4 句話內**，直接講出畫面與差別。
+
 請嚴格以純 JSON 格式回覆，不要包含多餘的 Markdown 標記，包含以下欄位：
 {
   "hooks": ["3 個不同的共鳴式開頭問句（技巧一）"],
-  "story": "一段有畫面感的生活經驗政見論述，包含哪一段路/場景、誰會走/受影響、改善後有什麼差別（技巧二）",
+  "story": "3～4 句精簡且有畫面感的生活經驗政見論述，包含哪一段路/場景、誰會走/受影響、改善後有什麼差別（技巧二）",
   "photoGuide": {
     "whatToShoot": "建議拍攝的現場畫面與取景重點（若使用者有上傳照片，請結合照片內容具體描述現況）",
     "captionMeta": "建議附上的地點、拍攝日期、資料來源標註範本（技巧三）"
   },
-  "fullPost": "將技巧一、技巧二、技巧三自然串聯成一篇可直接發佈於 Facebook / Threads / IG 的完整社群貼文（含適當分段與結尾互動邀請）"
+  "fullPost": "將技巧一、技巧二、技巧三自然串聯成一篇 **5～8 行（排）字內**、可直接發佈於 Facebook / Threads / IG 的精簡社群貼文"
 }`;
 
 function jsonResponse(data, status = 200) {
@@ -83,7 +88,15 @@ async function callGroq({ apiKey, model, userPrompt, imageBase64, imageMimeType 
     .replace(/```\s*$/i, '')
     .trim();
 
-  return { result: JSON.parse(cleaned), model: `Groq · ${selectedModel}` };
+  const parsed = JSON.parse(cleaned);
+  if (typeof parsed.fullPost === 'string') {
+    parsed.fullPost = parsed.fullPost
+      .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
+      .replace(/[^\S\r\n]{2,}/g, ' ')
+      .trim();
+  }
+
+  return { result: parsed, model: `Groq · ${selectedModel}` };
 }
 
 async function callGemini({ apiKey, model, userPrompt, imageBase64, imageMimeType }) {
