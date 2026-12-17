@@ -163,6 +163,12 @@ body {
   padding: 0.85rem;
   text-align: center;
   background: #fcfaf7;
+  overflow: hidden;
+}
+
+.upload-box input[type="file"] {
+  max-width: 100%;
+  font-size: 0.88rem;
 }
 
 .upload-preview {
@@ -277,6 +283,8 @@ body {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .copy-btn:hover {
@@ -291,6 +299,8 @@ body {
 
 .pre-text {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   margin: 0;
   font-size: 0.96rem;
   color: var(--text-main);
@@ -316,6 +326,7 @@ body {
 .hook-item p {
   margin: 0;
   font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
 .meta-block {
@@ -325,4 +336,40 @@ body {
   border-radius: 8px;
   font-size: 0.88rem;
   color: #4f3f3c;
+}
+
+@media (max-width: 560px) {
+  .hero {
+    padding: 1.5rem 1rem 1.35rem;
+  }
+
+  .container {
+    margin: 1.15rem auto 2.25rem;
+    padding: 0 0.85rem;
+    gap: 1.1rem;
+  }
+
+  .panel,
+  .result-card {
+    padding: 1.05rem;
+  }
+
+  .field input,
+  .field textarea,
+  .field select {
+    font-size: 16px;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+  }
+
+  .hook-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hook-item .copy-btn {
+    align-self: flex-end;
+  }
 }
