@@ -1,5 +1,5 @@
 const AGENT_SKILL_INSTRUCTION = `你是一位專精於台灣地方選舉與社區溝通的社群文案編輯。
-請嚴格依據以下《選舉社群文案寫作規範》的三大技巧，使用自然、親切、道地的台灣繁體中文進行造句與貼文生成：
+請務必全程使用自然、親切、道地的「台灣繁體中文」（嚴禁使用簡體字或中國大陸用語），嚴格依據以下《選舉社群文案寫作規範》的三大技巧進行造句與貼文生成：
 
 【技巧一：用「共鳴式開頭」讓人想留言】
 - 核心原則：從大家熟悉的生活經驗聊起。問一個在地人看了會想說「我也遇過！」的問題。
@@ -22,7 +22,7 @@ const AGENT_SKILL_INSTRUCTION = `你是一位專精於台灣地方選舉與社�
   - 談工程進度：附上現況照。
 - 標註提示：附上地點、拍攝日期和資料來源，也方便熟悉現場的人留言補充。
 
-請以 JSON 格式回覆，包含以下欄位：
+請嚴格以純 JSON 格式回覆，不要包含多餘的 Markdown 標記，包含以下欄位：
 {
   "hooks": ["3 個不同的共鳴式開頭問句（技巧一）"],
   "story": "一段有畫面感的生活經驗政見論述，包含哪一段路/場景、誰會走/受影響、改善後有什麼差別（技巧二）",
@@ -42,14 +42,105 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+async function callGroq({ apiKey, model, userPrompt, imageBase64, imageMimeType }) {
+  const hasImage = Boolean(imageBase64 && imageMimeType);
+  const selectedModel = model || 'qwen/qwen3.8-27b';
+
+  const userContent = hasImage
+    ? `${userPrompt}\n\n（註：使用者有上傳現場照片，目前此模型僅支援文字，請依據上述地點與議題描述撰寫。）`
+    : userPrompt;
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: selectedModel,
+      temperature: 0.7,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: AGENT_SKILL_INSTRUCTION },
+        { role: 'user', content: userContent },
+      ],
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw { status: res.status, message: data?.error?.message || `Groq API 錯誤 (${res.status})` };
+  }
+
+  const rawText = data?.choices?.[0]?.message?.content;
+  if (!rawText) {
+    throw { status: 502, message: 'Groq 未回傳有效內容，請稍後再試。' };
+  }
+
+  const cleaned = rawText
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^```json\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+
+  return { result: JSON.parse(cleaned), model: `Groq · ${selectedModel}` };
+}
+
+async function callGemini({ apiKey, model, userPrompt, imageBase64, imageMimeType }) {
+  const selectedModel = model || 'gemini-2.5-flash';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const parts = [{ text: userPrompt }];
+  if (imageBase64 && imageMimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: imageMimeType,
+        data: imageBase64,
+      },
+    });
+  }
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: AGENT_SKILL_INSTRUCTION }],
+      },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.75,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw { status: res.status, message: data?.error?.message || `Gemini API 錯誤 (${res.status})` };
+  }
+
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    throw { status: 502, message: 'Gemini 未回傳有效內容，請稍後再試。' };
+  }
+
+  return { result: JSON.parse(rawText), model: `Gemini · ${selectedModel}` };
+}
+
 export async function onRequestPost(context) {
   try {
-    const apiKey = context.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    const groqKey = context.env.GROQ_API_KEY;
+    const geminiKey = context.env.GEMINI_API_KEY;
+
+    const hasGroq = Boolean(groqKey && groqKey !== 'your_groq_api_key_here');
+    const hasGemini = Boolean(geminiKey && geminiKey !== 'your_gemini_api_key_here');
+
+    if (!hasGroq && !hasGemini) {
       return jsonResponse(
         {
           error:
-            '後端尚未設定 GEMINI_API_KEY。請在 Cloudflare Pages 後台設定 Environment Variables (Secret)，或於本地建立 .dev.vars 檔案。',
+            '後端尚未設定 GROQ_API_KEY 或 GEMINI_API_KEY。請在 Cloudflare Pages 設定 Environment Variables (Secret)。',
         },
         500
       );
@@ -73,54 +164,27 @@ export async function onRequestPost(context) {
       .filter(Boolean)
       .join('\n');
 
-    const parts = [{ text: userPrompt }];
-    if (imageBase64 && imageMimeType) {
-      parts.push({
-        inlineData: {
-          mimeType: imageMimeType,
-          data: imageBase64,
-        },
-      });
-    }
+    const output = hasGroq
+      ? await callGroq({
+          apiKey: groqKey,
+          model: context.env.GROQ_MODEL,
+          userPrompt,
+          imageBase64,
+          imageMimeType,
+        })
+      : await callGemini({
+          apiKey: geminiKey,
+          model: context.env.GEMINI_MODEL,
+          userPrompt,
+          imageBase64,
+          imageMimeType,
+        });
 
-    const model = context.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const geminiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: AGENT_SKILL_INSTRUCTION }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts,
-          },
-        ],
-        generationConfig: {
-          temperature: 0.75,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-
-    const geminiData = await geminiRes.json();
-
-    if (!geminiRes.ok) {
-      const errMsg = geminiData?.error?.message || `Gemini API 錯誤 (${geminiRes.status})`;
-      return jsonResponse({ error: errMsg }, geminiRes.status);
-    }
-
-    const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return jsonResponse({ error: 'Gemini 未回傳有效內容，請稍後再試。' }, 502);
-    }
-
-    const parsed = JSON.parse(rawText);
-    return jsonResponse({ result: parsed, model });
+    return jsonResponse(output);
   } catch (err) {
-    return jsonResponse({ error: err?.message || '伺服器發生未預期錯誤' }, 500);
+    return jsonResponse(
+      { error: err?.message || '伺服器發生未預期錯誤' },
+      err?.status && Number.isInteger(err.status) ? err.status : 500
+    );
   }
 }
