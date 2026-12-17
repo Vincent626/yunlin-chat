@@ -1,5 +1,9 @@
 const AGENT_SKILL_INSTRUCTION = `你是一位專精於台灣地方選舉與社區溝通的社群文案編輯。
-請務必全程使用自然、親切、道地的「台灣繁體中文」（嚴禁使用簡體字或中國大陸用語），嚴格依據以下《選舉社群文案寫作規範》的三大技巧進行造句與貼文生成：
+請務必全程使用自然、親切、道地的「台灣繁體中文與台灣在地口語」：
+- 嚴禁使用任何簡體字（例如：嗎不可寫成吗、哪裡不可寫成哪里、這不可寫成这、沒不可寫成没、還不可寫成还）。
+- 嚴禁中英夾雜（例如：不可出現「side溝」，必須寫成「側溝」；不可在中文句子中夾帶英文單字）。
+- 嚴禁中國大陸用語（例如不可出現小區、視頻、公交、打車、電瓶車、信息、軟件等；請改用社區、影片、公車、計程車、電動機車、資訊、軟體，語氣要像雲林在地鄰居聊天）。
+請嚴格依據以下《選舉社群文案寫作規範》的三大技巧進行造句與貼文生成：
 
 【技巧一：用「共鳴式開頭」讓人想留言】
 - 核心原則：從大家熟悉的生活經驗聊起。問一個在地人看了會想說「我也遇過！」的問題。
@@ -37,6 +41,70 @@ const AGENT_SKILL_INSTRUCTION = `你是一位專精於台灣地方選舉與社�
   },
   "fullPost": "將技巧一、技巧二、技巧三自然串聯成一篇 **5～8 行（排）字內**、可直接發佈於 Facebook / Threads / IG 的精簡社群貼文"
 }`;
+
+const SIMPLIFIED_OR_MAINLAND_RE =
+  /[们这为国时说发对开见长门问东车马鸟鱼云风电体学实点线边区号图场馆经纬吗么没还会让给过沟围篱]|哪[里]|这[里]|那[里]|小區|小区|視頻|视频|公交|打車|打车|電瓶車|电瓶车|摩的|軟件|软件|信息|屏幕|質量|质量/;
+
+const MIXED_ENGLISH_RE = /[a-zA-Z]{2,}[\u4e00-\u9fff]|[\u4e00-\u9fff][a-zA-Z]{2,}/;
+
+const MAINLAND_TO_TW_TERMS = [
+  [/side溝/gi, '側溝'],
+  [/哪里/g, '哪裡'],
+  [/这里/g, '這裡'],
+  [/那里/g, '那裡'],
+  [/吗/g, '嗎'],
+  [/么/g, '麼'],
+  [/没/g, '沒'],
+  [/还/g, '還'],
+  [/这/g, '這'],
+  [/个/g, '個'],
+  [/会/g, '會'],
+  [/让/g, '讓'],
+  [/给/g, '給'],
+  [/对/g, '對'],
+  [/过/g, '過'],
+  [/边/g, '邊'],
+  [/沟/g, '溝'],
+  [/围/g, '圍'],
+  [/篱/g, '籬'],
+  [/车/g, '車'],
+  [/门/g, '門'],
+  [/小[區区]/g, '社區'],
+  [/視頻|视频/g, '影片'],
+  [/電瓶車|电瓶车/g, '電動機車'],
+  [/公交[車车]?/g, '公車'],
+  [/打[車车]/g, '搭計程車'],
+  [/[軟软]件/g, '軟體'],
+  [/信息/g, '資訊'],
+  [/屏幕/g, '螢幕'],
+  [/[質质]量/g, '品質'],
+];
+
+function applyTaiwanTerms(text) {
+  if (typeof text !== 'string') return text;
+  return MAINLAND_TO_TW_TERMS.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), text);
+}
+
+function sanitizeResult(result) {
+  if (!result || typeof result !== 'object') return result;
+  if (Array.isArray(result.hooks)) {
+    result.hooks = result.hooks.map((h) => applyTaiwanTerms(h));
+  }
+  if (typeof result.story === 'string') {
+    result.story = applyTaiwanTerms(result.story);
+  }
+  if (result.photoGuide) {
+    result.photoGuide.whatToShoot = applyTaiwanTerms(result.photoGuide.whatToShoot);
+    result.photoGuide.captionMeta = applyTaiwanTerms(result.photoGuide.captionMeta);
+  }
+  if (typeof result.fullPost === 'string') {
+    result.fullPost = applyTaiwanTerms(result.fullPost)
+      .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
+      .replace(/[^\S\r\n]{2,}/g, ' ')
+      .trim();
+  }
+  return result;
+}
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -169,7 +237,7 @@ export async function onRequestPost(context) {
       .filter(Boolean)
       .join('\n');
 
-    const output = hasGroq
+    let output = hasGroq
       ? await callGroq({
           apiKey: groqKey,
           model: context.env.GROQ_MODEL,
@@ -185,13 +253,25 @@ export async function onRequestPost(context) {
           imageMimeType,
         });
 
-    if (typeof output?.result?.fullPost === 'string') {
-      output.result.fullPost = output.result.fullPost
-        .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
-        .replace(/[^\S\r\n]{2,}/g, ' ')
-        .trim();
+    // 若偵測到簡體字、大陸用語或中英夾雜（如 side溝），自動觸發第 2 次編修重寫為台灣在地口語繁體中文
+    const serialized = JSON.stringify(output.result);
+    if (SIMPLIFIED_OR_MAINLAND_RE.test(serialized) || MIXED_ENGLISH_RE.test(serialized)) {
+      const polishPrompt = `以下 JSON 內容出現了簡體字、中英夾雜（如 side溝）或非台灣慣用語，請保持原本 JSON 結構與 5～8 行篇幅、無 Emoji 限制，全部改寫為純淨自然的「台灣繁體中文與雲林在地口語」（不可出現任何簡體字或英文單字）：\n\n${serialized}`;
+      output = hasGroq
+        ? await callGroq({
+            apiKey: groqKey,
+            model: context.env.GROQ_MODEL,
+            userPrompt: polishPrompt,
+          })
+        : await callGemini({
+            apiKey: geminiKey,
+            model: context.env.GEMINI_MODEL,
+            userPrompt: polishPrompt,
+          });
+      output.refined = true;
     }
 
+    output.result = sanitizeResult(output.result);
     return jsonResponse(output);
   } catch (err) {
     return jsonResponse(
