@@ -1,4 +1,16 @@
 import { useState } from 'react';
+import {
+  AcornBrandIcon,
+  CameraIcon,
+  CheckIcon,
+  CopyIcon,
+  LightbulbIcon,
+  MapPinIcon,
+  MegaphoneIcon,
+  SlidersIcon,
+  SparklesIcon,
+  UsersIcon,
+} from './components/Icons.jsx';
 
 const PRESETS = [
   {
@@ -11,7 +23,7 @@ const PRESETS = [
   {
     label: '通學人行道中斷',
     location: '斗六市區國小周邊路段',
-    topic: '人行道走到一半突然中斷、變電箱或機車佔用，家長牽小孩被迫走到馬路邊',
+    topic: '人行道走到一半突然沒了，家長牽小孩被迫走到馬路邊',
     policy: '優先打通通學路斷點、整平騎樓與人行道並加設安全護欄',
     audience: '每天騎車或步行接送小孩上下學的家長',
   },
@@ -31,8 +43,10 @@ function CopyButton({ text, id, copiedId, onCopy }) {
       type="button"
       className={`copy-btn ${isCopied ? 'copied' : ''}`}
       onClick={() => onCopy(text, id)}
+      aria-label={isCopied ? '已複製內容' : '複製內容'}
     >
-      {isCopied ? '已複製' : '複製'}
+      {isCopied ? <CheckIcon /> : <CopyIcon />}
+      <span>{isCopied ? '已複製' : '複製'}</span>
     </button>
   );
 }
@@ -55,6 +69,16 @@ export default function App() {
     setTopic(preset.topic);
     setPolicy(preset.policy);
     setAudience(preset.audience);
+    setError('');
+  };
+
+  const resetForm = () => {
+    setLocation('');
+    setTopic('');
+    setPolicy('');
+    setAudience('');
+    setTone('親切在地');
+    setImageData(null);
     setError('');
   };
 
@@ -125,24 +149,39 @@ export default function App() {
     }
   };
 
+  const postLineCount = result?.fullPost
+    ? result.fullPost
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean).length
+    : 0;
+
   return (
     <>
       <header className="hero">
         <div className="hero-inner">
-          <span className="hero-badge">AGENT.md 選舉社群文案 SKILL</span>
-          <h1>在地共鳴社群文案生成器</h1>
+          <div className="hero-brand">
+            <AcornBrandIcon size={36} />
+            <span className="hero-badge">AGENT.md 三大在地文案技巧</span>
+          </div>
+          <h1>小堅果地鳴文案生成器</h1>
           <p>
-            結合「共鳴式開頭」、「生活經驗畫面感」與「真實現場照」三大技巧，透過 Gemini AI
-            快速產出貼近雲林在地生活的社群貼文。
+            結合「共鳴式開頭」、「生活經驗畫面感」與「真實現場照」三大技巧，產出 5～8
+            行簡短有力、無 Emoji 的在地社群貼文。
           </p>
         </div>
       </header>
 
       <main className="container">
-        <section className="panel">
-          <h2 className="panel-title">輸入地方議題與素材</h2>
+        <section className="panel" aria-label="文案輸入表單">
+          <div className="panel-title">
+            <span>輸入地方議題與素材</span>
+            <button type="button" className="reset-btn" onClick={resetForm}>
+              清空重填
+            </button>
+          </div>
 
-          <div className="presets">
+          <div className="presets" aria-label="快速套用範例">
             {PRESETS.map((p) => (
               <button
                 key={p.label}
@@ -157,7 +196,10 @@ export default function App() {
 
           <form onSubmit={handleSubmit}>
             <div className="field">
-              <label htmlFor="location">地點／路段</label>
+              <label htmlFor="location">
+                <MapPinIcon />
+                <span>地點／路段</span>
+              </label>
               <input
                 id="location"
                 type="text"
@@ -168,7 +210,11 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label htmlFor="topic">地方議題／現場問題 *</label>
+              <label htmlFor="topic">
+                <MegaphoneIcon />
+                <span>地方議題／現場問題</span>
+                <span className="req-dot" aria-label="必填">*</span>
+              </label>
               <textarea
                 id="topic"
                 placeholder="描述大家日常會遇到的困擾，例如：人行道走一半沒了、採買找不到車位..."
@@ -178,7 +224,10 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label htmlFor="policy">想推動的政見／改善方向</label>
+              <label htmlFor="policy">
+                <LightbulbIcon />
+                <span>想推動的政見／改善方向</span>
+              </label>
               <textarea
                 id="policy"
                 placeholder="說明改善後有什麼差別，例如：把這段人行道接起來，接送小孩更安心..."
@@ -188,7 +237,10 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label htmlFor="audience">主要受眾（誰會遇到）</label>
+              <label htmlFor="audience">
+                <UsersIcon />
+                <span>主要受眾（誰會遇到）</span>
+              </label>
               <input
                 id="audience"
                 type="text"
@@ -199,7 +251,10 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label htmlFor="tone">語氣風格</label>
+              <label htmlFor="tone">
+                <SlidersIcon />
+                <span>語氣風格</span>
+              </label>
               <select id="tone" value={tone} onChange={(e) => setTone(e.target.value)}>
                 <option value="親切在地">親切在地（像鄰居聊天）</option>
                 <option value="溫暖關懷">溫暖關懷（重視家庭與安全）</option>
@@ -208,7 +263,10 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label htmlFor="photo">現場照片（選填，AI 可看圖寫文案）</label>
+              <label htmlFor="photo">
+                <CameraIcon />
+                <span>現場照片（選填，可預覽配圖）</span>
+              </label>
               <div className="upload-box">
                 <input
                   id="photo"
@@ -232,20 +290,26 @@ export default function App() {
             </div>
 
             <button type="submit" className="submit-btn" disabled={loading}>
-              {loading ? 'AI 撰寫中，請稍候...' : '套用三大技巧生成文案'}
+              <SparklesIcon />
+              <span>{loading ? '小堅果撰寫中，請稍候...' : '套用三大技巧生成文案'}</span>
             </button>
           </form>
         </section>
 
-        <section>
-          {error && <div className="error-box">{error}</div>}
+        <section aria-live="polite">
+          {error && (
+            <div className="error-box" role="alert">
+              {error}
+            </div>
+          )}
 
           {!result && !loading && (
             <div className="panel empty-state">
-              <h3>準備好產出下一篇在地貼文了嗎？</h3>
+              <AcornBrandIcon size={44} />
+              <h3>準備好發出下一篇在地共鳴貼文了嗎？</h3>
               <p>
-                在左側點選範例或輸入你想討論的地方議題，系統會依照 AGENT.md
-                的三大技巧，一次產出共鳴開頭、生活化政見與現場照建議。
+                點選左側範例或輸入你想關心的在地議題，小堅果會依三大技巧產出 5～8
+                行精簡貼文、共鳴開頭與現場照拍攝建議。
               </p>
             </div>
           )}
@@ -254,7 +318,11 @@ export default function App() {
             <div className="result-stack">
               <div className="result-card featured">
                 <div className="card-header">
-                  <span className="tag">完整社群貼文 {usedModel ? `· ${usedModel}` : ''}</span>
+                  <div className="tag-group">
+                    <span className="tag">完整社群貼文</span>
+                    <span className="sub-tag">{postLineCount} 行 · 無 Emoji</span>
+                    {usedModel && <span className="sub-tag">{usedModel}</span>}
+                  </div>
                   <CopyButton
                     text={result.fullPost}
                     id="fullPost"
@@ -267,7 +335,9 @@ export default function App() {
 
               <div className="result-card">
                 <div className="card-header">
-                  <span className="tag">技巧一：共鳴式開頭（選一句做第一行）</span>
+                  <span className="tag">
+                    <MegaphoneIcon /> 技巧一：共鳴式開頭（選一句做第一行）
+                  </span>
                 </div>
                 <div className="hook-list">
                   {(result.hooks || []).map((hook, idx) => (
@@ -286,7 +356,9 @@ export default function App() {
 
               <div className="result-card">
                 <div className="card-header">
-                  <span className="tag">技巧二：用生活經驗把政見講得有畫面</span>
+                  <span className="tag">
+                    <LightbulbIcon /> 技巧二：用生活經驗把政見講得有畫面
+                  </span>
                   <CopyButton
                     text={result.story}
                     id="story"
@@ -299,7 +371,9 @@ export default function App() {
 
               <div className="result-card">
                 <div className="card-header">
-                  <span className="tag">技巧三：真實現場照與標註建議</span>
+                  <span className="tag">
+                    <CameraIcon /> 技巧三：真實現場照與標註建議
+                  </span>
                   <CopyButton
                     text={`${result.photoGuide?.whatToShoot || ''}\n\n${result.photoGuide?.captionMeta || ''}`}
                     id="photoGuide"
